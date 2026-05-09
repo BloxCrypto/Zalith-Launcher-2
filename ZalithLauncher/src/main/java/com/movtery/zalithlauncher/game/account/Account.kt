@@ -68,6 +68,7 @@ data class Account(
     suspend fun downloadYggdrasil() = withContext(Dispatchers.IO) {
         val baseUrl = when {
             isMicrosoftAccount() -> "https://sessionserver.mojang.com"
+            isYggdrasil() -> otherBaseUrl!!.removeSuffix("/") + "/sessionserver/"
             isAuthServerAccount() -> otherBaseUrl!!.removeSuffix("/") + "/sessionserver/"
             else -> null
         }
@@ -109,5 +110,12 @@ data class Account(
             lError("Could not update cape", e)
         }
         AccountsManager.refreshWardrobe()
+    }
+
+    /**
+     * 检查账号是否是 Yggdrasil 账号
+     */
+    fun isYggdrasil(): Boolean {
+        return accountType == "Yggdrasil"
     }
 }
