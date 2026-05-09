@@ -154,6 +154,9 @@ object AccountsManager {
     ): Task? =
         when {
             account.isNoLoginRequired() -> null
+            account.isYggdrasilAccount() -> {
+                otherLogin(context = context, account = account, onSuccess = onSuccess, onFailed = onFailed, onFinally = onFinally)
+            }
             account.isAuthServerAccount() -> {
                 otherLogin(context = context, account = account, onSuccess = onSuccess, onFailed = onFailed, onFinally = onFinally)
             }

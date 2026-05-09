@@ -38,6 +38,7 @@ import com.movtery.zalithlauncher.game.account.microsoft.fetchDeviceCodeResponse
 import com.movtery.zalithlauncher.game.account.microsoft.getTokenResponse
 import com.movtery.zalithlauncher.game.account.microsoft.microsoftAuthAsync
 import com.movtery.zalithlauncher.game.account.microsoft.toLocal
+import com.movtery.zalithlauncher.game.account.yggdrasil.yggdrasilAuth
 import com.movtery.zalithlauncher.ui.screens.content.elements.MicrosoftLoginOperation
 import com.movtery.zalithlauncher.utils.copyText
 import com.movtery.zalithlauncher.utils.logging.Logger.lError
@@ -61,11 +62,15 @@ import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
 fun Account.isAuthServerAccount(): Boolean {
-    return !isLocalAccount() && !Objects.isNull(otherBaseUrl) && otherBaseUrl != "0"
+    return !isLocalAccount() && !isYggdrasilAccount() && !Objects.isNull(otherBaseUrl) && otherBaseUrl != "0"
 }
 
 fun Account.isMicrosoftAccount(): Boolean {
     return accountType == AccountType.MICROSOFT.tag
+}
+
+fun Account.isYggdrasilAccount(): Boolean {
+    return accountType == AccountType.YGGDRASIL.tag
 }
 
 fun Account.isLocalAccount(): Boolean {
@@ -286,6 +291,46 @@ fun localLogin(userName: String, userUUID: String?) {
     AccountsManager.saveAccount(account)
 }
 
+fun yggdrasilLogin(
+    context: Context,
+    serverUrl: String,
+    username: String,
+    password: String,
+    onSuccess: suspend (Account, task: Task) -> Unit = { _, _ -> },
+    onFailed: (th: Throwable) -> Unit = {},
+    onFinally: () -> Unit = {}
+): Task? {
+    val taskId = "yggdrasil_login_${System.currentTimeMillis()}"
+    if (TaskSystem.containsTask(taskId)) return null
+
+    return Task.runTask(
+        id = taskId,
+        dispatcher = Dispatchers.IO,
+        task = { task ->
+            task.updateProgress(-1f, R.string.account_logging_in)
+            val account = yggdrasilAuth(
+                serverUrl = serverUrl,
+                username = username,
+                password = password,
+                context = coroutineContext
+            )
+            account.accountType = AccountType.YGGDRASIL.tag
+            task.updateProgress(0.5f, R.string.account_logging_in_downloading_skin)
+            account.downloadYggdrasil()
+            task.updateProgress(0.9f, R.string.account_logging_in_saving)
+            AccountsManager.saveAccount(account)
+            onSuccess(account, task)
+        },
+        onError = { e ->
+            if (e is CancellationException) return@runTask
+            onFailed(e)
+        },
+        onFinally = onFinally
+    ).also {
+        TaskSystem.submitTask(it)
+    }
+}
+
 /**
  * [From HMCL](https://github.com/HMCL-dev/HMCL/blob/5c2bb1cc251901dd471a8aa8048d90c22bb56916/HMCLCore/src/main/java/org/jackhuang/hmcl/util/gson/UUIDTypeAdapter.java#L55)
  */
@@ -366,6 +411,8 @@ fun addOtherServer(
 fun getAccountTypeName(account: Account): String {
     return if (account.isMicrosoftAccount()) {
         stringResource(R.string.account_type_microsoft)
+    } else if (account.isYggdrasilAccount()) {
+        stringResource(R.string.account_type_yggdrasil)
     } else if (account.isAuthServerAccount()) {
         account.accountType ?: "Unknown"
     } else {
